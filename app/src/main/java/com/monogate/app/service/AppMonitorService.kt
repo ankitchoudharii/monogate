@@ -24,6 +24,7 @@ import com.monogate.app.R
 import com.monogate.app.data.MonoGateState
 import com.monogate.app.domain.GateDecision
 import com.monogate.app.domain.GateDecisionEngine
+import com.monogate.app.domain.UnlockTracker
 import com.monogate.app.ui.MainActivity
 import com.monogate.app.ui.MathGateActivity
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +46,7 @@ class AppMonitorService : Service() {
     private lateinit var powerManager: PowerManager
     private lateinit var keyguardManager: KeyguardManager
     private lateinit var notificationManager: NotificationManager
+    private lateinit var floatingTimerOverlay: FloatingTimerOverlay
 
     @Volatile
     private var isScreenActive = true
@@ -52,7 +54,10 @@ class AppMonitorService : Service() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> isScreenActive = false
+                Intent.ACTION_SCREEN_OFF -> {
+                    isScreenActive = false
+                    floatingTimerOverlay.hide()
+                }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> isScreenActive = true
             }
         }
@@ -64,6 +69,14 @@ class AppMonitorService : Service() {
         powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
         keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        val app = application as MonoGateApplication
+        floatingTimerOverlay = FloatingTimerOverlay(this) { pkg ->
+            serviceScope.launch {
+                app.container.preferencesRepository.revokeUnlock(pkg)
+                launchGateActivity(pkg)
+            }
+        }
 
         isScreenActive = powerManager.isInteractive && !keyguardManager.isKeyguardLocked
 
@@ -79,7 +92,6 @@ class AppMonitorService : Service() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
 
-        val app = application as MonoGateApplication
         val initialCount = app.container.preferencesRepository.currentState.gatedPackages.size
         startForegroundWithNotification(initialCount)
 
@@ -97,6 +109,7 @@ class AppMonitorService : Service() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(screenReceiver) }
+        floatingTimerOverlay.hide()
         monitorJob?.cancel()
         observerJob?.cancel()
         serviceScope.cancel()
@@ -111,6 +124,7 @@ class AppMonitorService : Service() {
             var lastCount = -1
             app.container.preferencesRepository.stateFlow.collect { state ->
                 if (state.isLoaded && (!state.protectionEnabled || state.gatedPackages.isEmpty())) {
+                    floatingTimerOverlay.hide()
                     app.container.gateSessionManager.requestDismissIfActive()
                     stopSelf()
                     return@collect
@@ -148,6 +162,7 @@ class AppMonitorService : Service() {
                     state.gatedPackages.isEmpty() ||
                     !PermissionHelper.hasCorePermissions(this@AppMonitorService)
                 ) {
+                    floatingTimerOverlay.hide()
                     delay(1_200L)
                     continue
                 }
@@ -157,6 +172,7 @@ class AppMonitorService : Service() {
                     !keyguardManager.isKeyguardLocked
 
                 if (!interactiveNow) {
+                    floatingTimerOverlay.hide()
                     delay(IDLE_POLL_MS)
                     continue
                 }
@@ -215,10 +231,31 @@ class AppMonitorService : Service() {
                     GateDecision.NoOp -> Unit
                     GateDecision.DismissGate -> gateSessionManager.requestDismissIfActive()
                     is GateDecision.ShowGate -> {
+                        floatingTimerOverlay.hide()
                         lastLaunchPackage = decision.packageName
                         lastLaunchElapsedMs = SystemClock.elapsedRealtime()
                         launchGateActivity(decision.packageName)
                     }
+                }
+
+                val fgPkg = currentForegroundPackage
+                val fgExpiry = fgPkg?.let { state.unlockExpiries[it] }
+                val shouldShowFloatingTimer = state.floatingTimerEnabled &&
+                    activeSession == null &&
+                    decision !is GateDecision.ShowGate &&
+                    fgPkg != null &&
+                    fgPkg != packageName &&
+                    fgPkg in state.gatedPackages &&
+                    UnlockTracker.isUnlocked(fgExpiry, nowEpoch)
+
+                if (shouldShowFloatingTimer && fgPkg != null) {
+                    floatingTimerOverlay.showOrUpdate(
+                        packageName = fgPkg,
+                        remainingMillis = UnlockTracker.remainingMillis(fgExpiry, nowEpoch),
+                        themeMode = state.themeMode
+                    )
+                } else {
+                    floatingTimerOverlay.hide()
                 }
 
                 delay(ACTIVE_POLL_MS)

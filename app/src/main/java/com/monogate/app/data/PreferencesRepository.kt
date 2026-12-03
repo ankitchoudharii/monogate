@@ -41,6 +41,8 @@ data class MonoGateState(
     val difficulty: MathDifficulty = MathDifficulty.SIMPLE,
     val allowedOperations: Set<MathOperation> = MathOperation.entries.toSet(),
     val problemsPerUnlock: Int = 1,
+    val questionTimeoutSeconds: Int = 0, // 0 = auto by difficulty, -1 = off, >0 = custom seconds
+    val floatingTimerEnabled: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val monochromeIcons: Boolean = true,
     val gatedPackages: Set<String> = emptySet(),
@@ -58,6 +60,8 @@ class PreferencesRepository(
         val DIFFICULTY = stringPreferencesKey("math_difficulty")
         val ALLOWED_OPS = stringSetPreferencesKey("allowed_operations")
         val PROBLEMS_PER_UNLOCK = intPreferencesKey("problems_per_unlock")
+        val QUESTION_TIMEOUT_SECONDS = intPreferencesKey("question_timeout_seconds")
+        val FLOATING_TIMER_ENABLED = booleanPreferencesKey("floating_timer_enabled")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val MONOCHROME_ICONS = booleanPreferencesKey("monochrome_icons")
         val GATED_PACKAGES = stringSetPreferencesKey("gated_packages")
@@ -108,6 +112,14 @@ class PreferencesRepository(
 
     suspend fun setProblemsPerUnlock(count: Int) {
         context.dataStore.edit { it[Keys.PROBLEMS_PER_UNLOCK] = count.coerceIn(1, 5) }
+    }
+
+    suspend fun setQuestionTimeoutSeconds(seconds: Int) {
+        context.dataStore.edit { it[Keys.QUESTION_TIMEOUT_SECONDS] = seconds.coerceIn(-1, 120) }
+    }
+
+    suspend fun setFloatingTimerEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.FLOATING_TIMER_ENABLED] = enabled }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -188,6 +200,8 @@ class PreferencesRepository(
             difficulty = difficulty,
             allowedOperations = parseOperations(this[Keys.ALLOWED_OPS]),
             problemsPerUnlock = this[Keys.PROBLEMS_PER_UNLOCK] ?: 1,
+            questionTimeoutSeconds = this[Keys.QUESTION_TIMEOUT_SECONDS] ?: 0,
+            floatingTimerEnabled = this[Keys.FLOATING_TIMER_ENABLED] ?: true,
             themeMode = themeMode,
             monochromeIcons = this[Keys.MONOCHROME_ICONS] ?: true,
             gatedPackages = this[Keys.GATED_PACKAGES] ?: emptySet(),

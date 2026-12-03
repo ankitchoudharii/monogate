@@ -178,6 +178,11 @@ class MainActivity : ComponentActivity() {
                                 container.preferencesRepository.setProtectionEnabled(enabled)
                             }
                         },
+                        onSetFloatingTimerEnabled = { enabled ->
+                            scope.launch {
+                                container.preferencesRepository.setFloatingTimerEnabled(enabled)
+                            }
+                        },
                         onSetUnlockMinutes = { minutes ->
                             scope.launch {
                                 container.preferencesRepository.setUnlockDurationMinutes(minutes)
@@ -196,6 +201,11 @@ class MainActivity : ComponentActivity() {
                         onSetProblemsPerUnlock = { count ->
                             scope.launch {
                                 container.preferencesRepository.setProblemsPerUnlock(count)
+                            }
+                        },
+                        onSetQuestionTimeoutSeconds = { seconds ->
+                            scope.launch {
+                                container.preferencesRepository.setQuestionTimeoutSeconds(seconds)
                             }
                         },
                         onSetThemeMode = { mode ->

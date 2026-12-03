@@ -37,6 +37,7 @@ import com.monogate.app.data.MonoGateState
 import com.monogate.app.data.ThemeMode
 import com.monogate.app.domain.MathDifficulty
 import com.monogate.app.domain.MathOperation
+import com.monogate.app.domain.MathProblemGenerator
 import com.monogate.app.ui.theme.LocalMonoPalette
 import com.monogate.app.ui.theme.TabularMonoStyle
 
@@ -49,10 +50,12 @@ fun SettingsSheet(
     isBatteryUnrestricted: Boolean,
     onDismiss: () -> Unit,
     onSetProtectionEnabled: (Boolean) -> Unit,
+    onSetFloatingTimerEnabled: (Boolean) -> Unit,
     onSetUnlockMinutes: (Int) -> Unit,
     onSetDifficulty: (MathDifficulty) -> Unit,
     onToggleOperation: (MathOperation) -> Unit,
     onSetProblemsPerUnlock: (Int) -> Unit,
+    onSetQuestionTimeoutSeconds: (Int) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetMonochromeIcons: (Boolean) -> Unit,
     onTestMathGate: () -> Unit,
@@ -147,6 +150,13 @@ fun SettingsSheet(
                 onCheckedChange = onSetProtectionEnabled
             )
 
+            SettingToggleRow(
+                title = "Floating Session Timer",
+                subtitle = "Shows live countdown pill over unlocked apps",
+                checked = state.floatingTimerEnabled,
+                onCheckedChange = onSetFloatingTimerEnabled
+            )
+
             HorizontalDivider(color = palette.border)
 
             // Unlock Duration
@@ -165,23 +175,81 @@ fun SettingsSheet(
                 }
             }
 
-            // Difficulty
+            // Difficulty (5 levels across 2 clean rows)
             SectionLabel("MATH DIFFICULTY")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        MathDifficulty.LIGHT,
+                        MathDifficulty.SIMPLE,
+                        MathDifficulty.FOCUS
+                    ).forEach { diff ->
+                        OptionChip(
+                            label = diff.label.uppercase(),
+                            selected = state.difficulty == diff,
+                            onClick = { onSetDifficulty(diff) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        MathDifficulty.HARD,
+                        MathDifficulty.EXTREME
+                    ).forEach { diff ->
+                        OptionChip(
+                            label = diff.label.uppercase(),
+                            selected = state.difficulty == diff,
+                            onClick = { onSetDifficulty(diff) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+            Text(
+                text = "${state.difficulty.description} • e.g. ${state.difficulty.sampleExpression}",
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                color = palette.textSecondary
+            )
+
+            // Question Auto-Refresh
+            SectionLabel("QUESTION AUTO-REFRESH")
+            val timeoutOptions = listOf(
+                0 to "AUTO",
+                15 to "15S",
+                20 to "20S",
+                30 to "30S",
+                -1 to "OFF"
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                MathDifficulty.entries.forEach { diff ->
+                timeoutOptions.forEach { (seconds, label) ->
                     OptionChip(
-                        label = diff.label.uppercase(),
-                        selected = state.difficulty == diff,
-                        onClick = { onSetDifficulty(diff) },
+                        label = label,
+                        selected = state.questionTimeoutSeconds == seconds,
+                        onClick = { onSetQuestionTimeoutSeconds(seconds) },
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
+            val resolvedTimeout = MathProblemGenerator.resolveTimeoutSeconds(
+                difficulty = state.difficulty,
+                configuredSeconds = state.questionTimeoutSeconds
+            )
             Text(
-                text = state.difficulty.description,
+                text = if (resolvedTimeout != null) {
+                    "Auto-generates a new question if unsolved after ${resolvedTimeout}s"
+                } else {
+                    "Question stays fixed until solved or manually refreshed"
+                },
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                 color = palette.textSecondary
             )

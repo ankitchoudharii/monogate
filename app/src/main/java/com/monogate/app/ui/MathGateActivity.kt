@@ -95,6 +95,7 @@ class MathGateActivity : ComponentActivity() {
                     difficulty = state.difficulty,
                     allowedOperations = state.allowedOperations,
                     totalProblems = state.problemsPerUnlock,
+                    questionTimeoutSeconds = state.questionTimeoutSeconds,
                     monochromeIcons = state.monochromeIcons,
                     appRepository = container.appRepository,
                     onUnlocked = {
