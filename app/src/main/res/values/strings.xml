@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MonoGate</string>
+    <string name="notification_channel_name">Focus Shield</string>
+    <string name="notification_channel_description">Keeps MonoGate active in the background to intercept gated distracting apps.</string>
+</resources>
